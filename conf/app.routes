@@ -30,6 +30,8 @@ GET        /sdes-encryption-public-key/current                          uk.gov.h
 
 POST       /taxud/vat/parcels/consumer-to-consumer/v1                   uk.gov.hmrc.gformstubs.controllers.ContainerManagedArchitecture.postVatParcelsC2C()
 
+POST      /customer-management-and-engagement/customer-relationship-management/prweb/api/servicehub/v1/case uk.gov.hmrc.gformstubs.controllers.Pega.createCase
+
 GET       /pega/prweb/api/application/v2/cases/:caseId/actions/:actionId uk.gov.hmrc.gformstubs.controllers.Pega.getCase(caseId: String, actionId: String)
 
 POST      /pega/prweb/api/application/v2/cases/:caseId/stages/next       uk.gov.hmrc.gformstubs.controllers.Pega.updateCase(caseId: String)

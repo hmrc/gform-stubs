@@ -24,6 +24,16 @@ import scala.concurrent.Future
 @Singleton
 class Pega @Inject() (controllerComponents: ControllerComponents) extends AbstractController(controllerComponents) {
 
+  /** ServiceHub CreateCase (RES1 SyncAPI / handlebarsHttpApi profile hip). */
+  def createCase = Action { request =>
+    val correlationId = request.headers.get("correlationid").orElse(request.headers.get("correlationId"))
+    Ok(s"""|{
+           |  "ID": "HMRC-STUB-CASE-001",
+           |  "caseTypeID": "CreateCase",
+           |  "correlationId": "${correlationId.getOrElse("stub-correlation-id")}"
+           |}""".stripMargin).as("application/json")
+  }
+
   def getCase(caseId: String, actionId: String) = Action.async { _ =>
     if (caseId.toLowerCase == "hmrc-expense-work exp-177019") {
       Future.successful(
