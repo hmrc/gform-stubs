@@ -49,30 +49,27 @@ class ContainerManagedArchitectureSpec extends AnyWordSpec with Matchers with Gu
     def podAuthorisationDetails(podReference: String): Future[Result] =
       controller.podAuthorisationDetails(podReference)(FakeRequest("GET", "/"))
 
-    def assertBusinessFailure(podReference: String, expectedMessage: String) = {
-      val result = podAuthorisationDetails(podReference)
-
-      status(result) shouldBe Status.BAD_REQUEST
-      contentType(result) shouldBe Some("application/json")
-      contentAsJson(result) shouldBe Json.obj(
-        "businessFailure" -> Json.obj(
-          "podReference"      -> podReference,
-          "failureCode"       -> "2",
-          "validationMessage" -> expectedMessage
+    def assertErrorDetail(
+      podReference: String,
+      expectedStatus: Int,
+      expectedErrorCode: String,
+      expectedMessage: String,
+      expectedSource: String
+    ) = {
+      val correlationId = "f92d12cd-7087-42b9-b7ae-b32665c5dc31"
+      val result =
+        controller.podAuthorisationDetails(podReference)(
+          FakeRequest("GET", "/").withHeaders("X-Correlation-Id" -> correlationId)
         )
-      )
-    }
 
-    def assertErrorDetail(podReference: String, expectedCode: Int, expectedMessage: String) = {
-      val result = podAuthorisationDetails(podReference)
-
-      status(result) shouldBe expectedCode
+      status(result) shouldBe expectedStatus
       contentType(result) shouldBe Some("application/json")
       val errorDetail = contentAsJson(result) \ "errorDetail"
-      (errorDetail \ "errorCode").as[Int] shouldBe expectedCode
+      (errorDetail \ "errorCode").as[String] shouldBe expectedErrorCode
       (errorDetail \ "errorMessage").as[String] shouldBe expectedMessage
-      (errorDetail \ "sourcePDSFaultDetails").as[String] shouldBe
-        s"uri=/pds/fta/maintainPodAuthorisationDetails/$podReference/v1"
+      (errorDetail \ "source").as[String] shouldBe expectedSource
+      (errorDetail \ "sourceFaultDetail" \ "detail").as[List[String]] should not be empty
+      (errorDetail \ "correlationId").as[String] shouldBe correlationId
       (errorDetail \ "timestamp").as[String] should not be empty
     }
 
@@ -81,16 +78,12 @@ class ContainerManagedArchitectureSpec extends AnyWordSpec with Matchers with Gu
         (item \ "hs4Code").as[String] -> (item \ "goodsDescription").as[String]
       }
 
-    "return a 400 business failure for a malformed pod reference" in {
-      assertBusinessFailure("POD12345", "Invalid pod authorisation pattern provided")
+    "return an EIS 400 validation error for a malformed pod reference" in {
+      assertErrorDetail("POD12345", Status.BAD_REQUEST, "400", "Invalid JSON document.", "journey-fta04a-service-camel")
     }
 
-    "return a 400 business failure when there is no matching authorisation for POD123456789000" in {
-      assertBusinessFailure("POD123456789000", "No matching authorisation found using the supplied Pod Reference")
-    }
-
-    "return a 400 business failure when the decision is not current for POD123456789001" in {
-      assertBusinessFailure("POD123456789001", "Decision not current")
+    "return a backend 404 wrapped in a 500 for POD123456789000" in {
+      assertErrorDetail("POD123456789000", Status.INTERNAL_SERVER_ERROR, "404", "Resource not found.", "Backend")
     }
 
     "return 200 with optional fields omitted for POD123456789002" in {
@@ -100,6 +93,7 @@ class ContainerManagedArchitectureSpec extends AnyWordSpec with Matchers with Gu
       contentType(result) shouldBe Some("application/json")
       val json = contentAsJson(result)
       (json \ "generalDecisionDetails" \ "emailConsent").as[Boolean] shouldBe false
+      (json \ "generalDecisionDetails" \ "welshCommunications").as[Boolean] shouldBe true
       (json \ "exporterDetails" \ "ukAddress" \ "name").toOption shouldBe None
       (json \ "exporterDetails" \ "ukAddress" \ "postCode").toOption shouldBe None
       (json \ "exporterDetails" \ "ukAddress" \ "countryCode").toOption shouldBe None
@@ -108,12 +102,24 @@ class ContainerManagedArchitectureSpec extends AnyWordSpec with Matchers with Gu
       goodsItems(json) shouldBe List("2202" -> "Soft Drinks")
     }
 
-    "return a 404 error detail for POD123456789003" in {
-      assertErrorDetail("POD123456789003", Status.NOT_FOUND, "Not Found")
+    "return a backend 500 wrapped in a 500 for POD123456789004" in {
+      assertErrorDetail(
+        "POD123456789004",
+        Status.INTERNAL_SERVER_ERROR,
+        "500",
+        "An internal error has occurred.",
+        "Backend"
+      )
     }
 
-    "return a 500 error detail for POD123456789004" in {
-      assertErrorDetail("POD123456789004", Status.INTERNAL_SERVER_ERROR, "An internal error has occurred")
+    "return an EIS 503 for POD123456789005" in {
+      assertErrorDetail(
+        "POD123456789005",
+        Status.SERVICE_UNAVAILABLE,
+        "503",
+        "Service unavailable.",
+        "journey-fta04a-service-camel"
+      )
     }
 
     "return 200 with the full response for any other well-formed pod reference" in {
@@ -123,6 +129,7 @@ class ContainerManagedArchitectureSpec extends AnyWordSpec with Matchers with Gu
       contentType(result) shouldBe Some("application/json")
       val json = contentAsJson(result)
       (json \ "generalDecisionDetails" \ "emailConsent").as[Boolean] shouldBe true
+      (json \ "generalDecisionDetails" \ "welshCommunications").as[Boolean] shouldBe false
       (json \ "exporterDetails" \ "eori").as[String] shouldBe "GB523456789586000"
       (json \ "exporterDetails" \ "ukAddress" \ "name").as[String] shouldBe "Rose Cottage"
       (json \ "yourDetails" \ "telephoneNumber").as[String] shouldBe "0161 528467"

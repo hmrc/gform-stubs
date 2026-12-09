@@ -16,6 +16,7 @@
 
 package uk.gov.hmrc.gformstubs.controllers
 
+import play.api.libs.json.Json
 import play.api.mvc.{ AbstractController, Action, AnyContent, ControllerComponents }
 import uk.gov.hmrc.gformstubs.model.IndiaFTARegistration
 
@@ -248,48 +249,45 @@ class ContainerManagedArchitecture @Inject() (controllerComponents: ControllerCo
     }
   }
 
-  // FTAPOD2 (GCC FTA Lookup) - GET maintainPodAuthorisationDetails
-  def podAuthorisationDetails(podReference: String): Action[AnyContent] = Action { _ =>
-    val timestamp: String = Instant.now().toString
-    val sourcePDSFaultDetails = s"uri=/pds/fta/maintainPodAuthorisationDetails/$podReference/v1"
+  // fta04a (GCC FTA Lookup) - GET retrieve authorisationDetails
+  // Backend (PDS) errors are returned by EIS as HTTP 500, with the backend status in errorDetail.errorCode
+  def podAuthorisationDetails(podReference: String): Action[AnyContent] = Action { request =>
+    val correlationId = request.headers.get("X-Correlation-Id").fold("1ae81b45-41b4-4642-ae1c-db1126900001")(identity)
 
-    def businessFailure(failureCode: String, validationMessage: String) =
+    def errorDetail(status: Int, errorCode: String, errorMessage: String, source: String, detail: String) =
       respJson(
-        400,
-        s"""|{
-            |  "businessFailure": {
-            |    "podReference": "$podReference",
-            |    "failureCode": "$failureCode",
-            |    "validationMessage": "$validationMessage"
-            |  }
-            |}""".stripMargin
+        status,
+        Json.prettyPrint(
+          Json.obj(
+            "errorDetail" -> Json.obj(
+              "errorCode"         -> errorCode,
+              "errorMessage"      -> errorMessage,
+              "source"            -> source,
+              "sourceFaultDetail" -> Json.obj("detail" -> Json.arr(detail)),
+              "timestamp"         -> Instant.now().toString,
+              "correlationId"     -> correlationId
+            )
+          )
+        )
       )
 
-    def errorDetail(errorCode: Int, errorMessage: String) =
-      respJson(
-        errorCode,
-        s"""|{
-            |  "errorDetail": {
-            |    "timestamp": "$timestamp",
-            |    "errorCode": $errorCode,
-            |    "errorMessage": "$errorMessage",
-            |    "sourcePDSFaultDetails": "$sourcePDSFaultDetails"
-            |  }
-            |}""".stripMargin
-      )
+    val eisSource = "journey-fta04a-service-camel"
 
-    // Failure codes have not been decided yet by PDS, "2" is the value used in the spec examples
     if (!podReference.matches("^POD[0-9]{12}$")) {
-      businessFailure("2", "Invalid pod authorisation pattern provided")
+      errorDetail(
+        400,
+        "400",
+        "Invalid JSON document.",
+        eisSource,
+        s"""podReference: ECMA 262 regex "^POD[0-9]{12}$$" does not match input string "$podReference""""
+      )
     } else if (podReference == "POD123456789000") {
-      businessFailure("2", "No matching authorisation found using the supplied Pod Reference")
-    } else if (podReference == "POD123456789001") {
-      businessFailure("2", "Decision not current")
+      errorDetail(500, "404", "Resource not found.", "Backend", "The requested resource could not be found.")
     } else if (podReference == "POD123456789002") {
       respJson(
         200,
         """|{
-           |  "generalDecisionDetails": { "emailConsent": false },
+           |  "generalDecisionDetails": { "emailConsent": false, "welshCommunications": true },
            |  "exporterDetails": {
            |    "eori": "GB123456789000",
            |    "fullName": "Acme Limited",
@@ -317,15 +315,21 @@ class ContainerManagedArchitecture @Inject() (controllerComponents: ControllerCo
            |  }
            |}""".stripMargin
       )
-    } else if (podReference == "POD123456789003") {
-      errorDetail(404, "Not Found")
     } else if (podReference == "POD123456789004") {
-      errorDetail(500, "An internal error has occurred")
+      errorDetail(
+        500,
+        "500",
+        "An internal error has occurred.",
+        "Backend",
+        "An unexpected error occurred while processing the request."
+      )
+    } else if (podReference == "POD123456789005") {
+      errorDetail(503, "503", "Service unavailable.", eisSource, "The backend system is not currently responding.")
     } else {
       respJson(
         200,
         """|{
-           |  "generalDecisionDetails": { "emailConsent": true },
+           |  "generalDecisionDetails": { "emailConsent": true, "welshCommunications": false },
            |  "exporterDetails": {
            |    "eori": "GB523456789586000",
            |    "fullName": "Andrew Flintoff",
