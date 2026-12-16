@@ -42,6 +42,8 @@ POST      /ni/contributions/:nino/claim/refund/:refundClaimReference/issue-refun
 
 GET       /paye/employment/employee/:nino/tax-year/:taxYear/employment-details    uk.gov.hmrc.gformstubs.controllers.EmploymentDetails.getEmploymentDetails(nino: String, taxYear: Int)
 
+GET       /paye/employee/:nino/payrolled-benefits-in-kind/:taxYear/exception      uk.gov.hmrc.gformstubs.controllers.BikExceptions.getBikExceptions(nino: String, taxYear: Int, employmentSequenceNumber: Option[Int])
+
 GET       /etmp/RESTAdapter/generic/agent/subscription/:arn                    uk.gov.hmrc.gformstubs.controllers.AgentSubscription.getAgentSubscription(arn: String)
 
 GET       /compliance/civil-investigation-and-avoidance/api/CFSSuite/v1/CaseDetails/:caseId                           uk.gov.hmrc.gformstubs.controllers.CaseflowGetDetails.getCaseDetails(caseId: String)
